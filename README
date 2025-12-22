@@ -1,0 +1,45 @@
+# ⚾ Baseball Simulation Game
+
+A simple baseball game simulation built with **Pygame**.  
+Players can view lineups, simulate at-bats, track base runners, scoring, and see live game updates on a baseball diamond UI.
+
+---
+
+## 🎮 Features
+
+- **Baseball Diamond UI**: Bases, infield, outfield, fences, foul lines, scoreboard, and lineups displayed.
+- **Lineups & Pitchers**: Away and Home team lineups with live stats (hits, at-bats, RBIs, runs, notables).
+- **Game Simulation**:
+  - Outcomes determined by weighted probabilities:
+    - Out: 70%
+    - Single: 16%
+    - Double: 8%
+    - Triple: 2%
+    - Home Run: 4%
+  - Tracks base state and moves runners accordingly.
+  - Scores runs and updates players’ stats.
+- **Scorebug (HUD)**:
+  - Inning (top/bottom with arrow indicator)
+  - Outs (represented by dots)
+  - Team scores
+- **Win Conditions**:
+  - 9-inning game with extra innings if tied.
+  - Home team can walk-off in the 9th or later.
+
+---
+
+## 🗂 Project Structure
+
+baseball_game/
+│── main.py # Entry point, runs the game loop
+│── field.py # Drawing the baseball field (bases, fence, mound, etc.)
+│── ui.py # UI elements (lineups, panels, scorebug, buttons)
+│── game.py # Game logic (outs, innings, base runners, scoring, win state)
+│── players.py # Player tracking (stats, notables, lineup progression)
+│── README.md # This file
+
+# Python version
+python_version >= "3.9"
+
+# Game dependencies
+pygame>=2.5.0
