@@ -1,11 +1,13 @@
 # state.py
 import math
-from collections import defaultdict
+from typing import Optional, List
 import settings as S
+from player import Player
+
 
 # --- Geometry (filled by init_geometry) ---
-center_x = None
-center_y = None
+center_x: Optional[int] = None
+center_y: Optional[int] = None
 
 # Bases / mound positions
 home_plate = None
@@ -22,12 +24,12 @@ rubber_width, rubber_height = 18, 6
 home_circle_radius = 45
 
 # Fence styling / outfield curve
-FENCE_WIDTH   = 20
-FENCE_GAP     = 180
-FENCE_STEPS   = 120
-POLE_COLOR    = (255, 255, 0)
-POLE_WIDTH    = 6
-r_foul   = 230
+FENCE_WIDTH = 20
+FENCE_GAP = 180
+FENCE_STEPS = 120
+POLE_COLOR = (255, 255, 0)
+POLE_WIDTH = 6
+r_foul = 230
 r_center = 280
 curve_power = 1.2
 
@@ -49,42 +51,43 @@ last_play_text = "Ready."
 away_team = "Visitors"
 home_team = "Home"
 
-away_lineup = [
-    "1. CF  Mason Grant",
-    "2. 2B  Leo Rodriguez",
-    "3. RF  Jackson Cole",
-    "4. 1B  Victor Hayes",
-    "5. 3B  Omar Delgado",
-    "6. LF  Aaron Chu",
-    "7. DH  Sawyer Kim",
-    "8. C   Noah Patel",
-    "9. SS  Eli Thompson",
+# Define players once with all their data
+away_lineup: List[Player] = [
+    Player("Mason Grant",   "CF"),
+    Player("Leo Rodriguez", "2B"),
+    Player("Jackson Cole",  "RF"),
+    Player("Victor Hayes",  "1B"),
+    Player("Omar Delgado",  "3B"),
+    Player("Aaron Chu",     "LF"),
+    Player("Sawyer Kim",    "DH"),
+    Player("Noah Patel",    "C"),
+    Player("Eli Thompson",  "SS"),
 ]
-home_lineup = [
-    "1. 2B  Miles Perry",
-    "2. SS  Chris Jordan",
-    "3. LF  Ben Alvarez",
-    "4. 1B  Nate Morgan",
-    "5. DH  Ian Brooks",
-    "6. RF  Zane Carter",
-    "7. 3B  Cole Ramirez",
-    "8. C   Theo Park",
-    "9. CF  Aiden Fox",
+
+home_lineup: List[Player] = [
+    Player("Miles Perry",   "2B"),
+    Player("Chris Jordan",  "SS"),
+    Player("Ben Alvarez",   "LF"),
+    Player("Nate Morgan",   "1B"),
+    Player("Ian Brooks",    "DH"),
+    Player("Zane Carter",   "RF"),
+    Player("Cole Ramirez",  "3B"),
+    Player("Theo Park",     "C"),
+    Player("Aiden Fox",     "CF"),
 ]
+
 away_pitcher = "RHP: Daniel Ruiz"
 home_pitcher = "LHP: Mateo Rivera"
 
+# --- Batter tracking ---
 away_batter_idx = 0
 home_batter_idx = 0
-current_batter_label = away_lineup[away_batter_idx]  # start top 1st
+current_batter: Optional[Player] = None  # Set after init
 
-# Base occupancy + names
-runners = [False, False, False]        # [1B,2B,3B]
-runner_names = [None, None, None]
+# Base occupancy + runner references
+runners: List[bool] = [False, False, False]        # [1B, 2B, 3B]
+runner_on_base: List[Optional[Player]] = [None, None, None]  # Player objects on each base
 
-# Per-player stats
-away_stats = defaultdict(lambda: {'ab':0,'h':0,'2B':0,'3B':0,'HR':0,'R':0,'RBI':0})
-home_stats = defaultdict(lambda: {'ab':0,'h':0,'2B':0,'3B':0,'HR':0,'R':0,'RBI':0})
 
 def shifted_base_center(base_pos, toward_pos, size):
     h = size / 2.0
@@ -94,20 +97,31 @@ def shifted_base_center(base_pos, toward_pos, size):
     ux, uy = (vx / L, vy / L)
     return (base_pos[0] + ux * d, base_pos[1] + uy * d)
 
+
 def init_geometry():
     global center_x, center_y
     global home_plate, first_base, second_base, third_base, pitcher_mound
     global first_base_draw, third_base_draw
+    global current_batter
 
     center_x, center_y = S.WIDTH // 2, S.HEIGHT // 2 + 150 + S.FIELD_Y_OFFSET
 
-    home_plate  = (center_x, center_y)
-    first_base  = (center_x + diamond_size // 2, center_y - diamond_size // 2)
+    home_plate = (center_x, center_y)
+    first_base = (center_x + diamond_size // 2, center_y - diamond_size // 2)
     second_base = (center_x, center_y - diamond_size)
-    third_base  = (center_x - diamond_size // 2, center_y - diamond_size // 2)
+    third_base = (center_x - diamond_size // 2, center_y - diamond_size // 2)
 
     pitcher_mound = ((home_plate[0] + second_base[0]) // 2,
                      (home_plate[1] + second_base[1]) // 2)
 
     first_base_draw = shifted_base_center(first_base, second_base, base_size)
     third_base_draw = shifted_base_center(third_base, second_base, base_size)
+
+    # Initialize current batter (game starts top of 1st, away team bats)
+    current_batter = away_lineup[away_batter_idx]
+
+
+def reset_all_stats():
+    """Reset all player stats for a new game."""
+    for player in away_lineup + home_lineup:
+        player.reset_stats()

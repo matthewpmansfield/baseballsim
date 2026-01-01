@@ -1,80 +1,127 @@
 # sim.py
 import random
 import state as ST
+from player import Player
+
+# --- Outcome probability constants ---
+# Base probabilities (at average 0.5 skill)
+BASE_OUT_RATE = 0.70           # 70% out rate for average contact
+BASE_SINGLE_SHARE = 16 / 30    # 53.3% of hits are singles
+BASE_DOUBLE_SHARE = 8 / 30     # 26.7% of hits are doubles
+BASE_TRIPLE_SHARE = 2 / 30     # 6.7% of hits are triples
+BASE_HR_SHARE = 4 / 30         # 13.3% of hits are home runs
+
+# Skill modifier ranges (how much each 0.5 deviation affects outcomes)
+CONTACT_OUT_MODIFIER = 0.20    # ±10% out rate per 0.5 contact deviation
+POWER_HR_MODIFIER = 0.15       # ±7.5% HR share per 0.5 power deviation
+POWER_DOUBLE_MODIFIER = 0.10   # ±5% 2B share per 0.5 power deviation
+SPEED_TRIPLE_MODIFIER = 0.08   # ±4% 3B share per 0.5 speed deviation
+
 
 def clear_bases():
     ST.runners = [False, False, False]
-    ST.runner_names = [None, None, None]
+    ST.runner_on_base = [None, None, None]
+
 
 def add_runs(n: int):
-    if n <= 0: return
-    if ST.top_half_inning: ST.away_score += n
-    else:                  ST.home_score += n
+    if n <= 0:
+        return
+    if ST.top_half_inning:
+        ST.away_score += n
+    else:
+        ST.home_score += n
 
-def weighted_outcome():
+
+def weighted_outcome(player: Player) -> str:
+    """Generate at-bat outcome based on player skill attributes."""
+    # Out rate scales with contact skill
+    out_rate = BASE_OUT_RATE - (player.contact - 0.5) * CONTACT_OUT_MODIFIER
+
     r = random.random()
-    if r < 0.70:  return 'OUT'
-    if r < 0.86:  return '1B'
-    if r < 0.94:  return '2B'
-    if r < 0.98:  return 'HR'
-    return '3B'
+    if r < out_rate:
+        return 'OUT'
 
-def record_ab(is_away: bool, player_label: str, tok: str):
-    stats = ST.away_stats if is_away else ST.home_stats
-    s = stats[player_label]
-    s['ab'] += 1
-    if tok in ('1B','2B','3B','HR'):
-        s['h'] += 1
-        if tok != '1B':
-            s[tok] += 1
+    # Hit type distribution modified by power/speed
+    hr_share = BASE_HR_SHARE + (player.power - 0.5) * POWER_HR_MODIFIER
+    triple_share = BASE_TRIPLE_SHARE + (player.speed - 0.5) * SPEED_TRIPLE_MODIFIER
+    double_share = BASE_DOUBLE_SHARE + (player.power - 0.5) * POWER_DOUBLE_MODIFIER
+    single_share = 1.0 - hr_share - triple_share - double_share
 
-def record_run(is_away: bool, player_label: str, n:int=1):
-    stats = ST.away_stats if is_away else ST.home_stats
-    stats[player_label]['R'] += n
+    hit_roll = random.random()
+    if hit_roll < single_share:
+        return '1B'
+    if hit_roll < single_share + double_share:
+        return '2B'
+    if hit_roll < single_share + double_share + triple_share:
+        return '3B'
+    return 'HR'
 
-def record_rbi(is_away: bool, player_label: str, n:int):
-    stats = ST.away_stats if is_away else ST.home_stats
-    stats[player_label]['RBI'] += n
 
-def advance_bases(num_bases: int, batter_name: str):
+def record_ab(player: Player, result_token: str):
+    """Record an at-bat for a player. Updates stats on the Player object."""
+    player.ab += 1
+    if result_token in ('1B', '2B', '3B', 'HR'):
+        player.h += 1
+        if result_token == '2B':
+            player.doubles += 1
+        elif result_token == '3B':
+            player.triples += 1
+        elif result_token == 'HR':
+            player.hr += 1
+
+
+def record_run(player: Player, n: int = 1):
+    """Credit run(s) scored to a player."""
+    player.r += n
+
+
+def record_rbi(player: Player, n: int):
+    """Credit RBI(s) to a player."""
+    player.rbi += n
+
+
+def advance_bases(num_bases: int, batter: Player):
     """
     Advance existing runners and the batter.
-    Returns (runs_scored:int, scored_names:list[str], batter_scored:bool).
-    Updates ST.runners/ST.runner_names.
+    Returns (runs_scored: int, scored_players: list[Player], batter_scored: bool).
+    Updates ST.runners and ST.runner_on_base.
     """
     runs = 0
-    scored_names = []
+    scored_players = []
     batter_scored = False
 
     new_runners = [False, False, False]
-    new_names   = [None,  None,  None]
+    new_on_base = [None, None, None]
 
+    # Move existing runners from 3B -> 1B
     for i in (2, 1, 0):
         if ST.runners[i]:
             dest = i + num_bases
-            name = ST.runner_names[i]
+            runner = ST.runner_on_base[i]
             ST.runners[i] = False
-            ST.runner_names[i] = None
+            ST.runner_on_base[i] = None
             if dest >= 3:
                 runs += 1
-                scored_names.append(name)
+                scored_players.append(runner)
             else:
                 new_runners[dest] = True
-                new_names[dest]   = name
+                new_on_base[dest] = runner
 
+    # Place batter
     if num_bases >= 4:
         runs += 1
         batter_scored = True
     else:
         idx = num_bases - 1
         new_runners[idx] = True
-        new_names[idx]   = batter_name
+        new_on_base[idx] = batter
 
     ST.runners = new_runners
-    ST.runner_names = new_names
-    return runs, scored_names, batter_scored
+    ST.runner_on_base = new_on_base
+    return runs, scored_players, batter_scored
 
-def check_game_end(event_source: str = "play"):
+
+def check_game_end(event_source: str = "play") -> bool:
     if ST.inning < 9 or ST.game_over:
         return False
 
@@ -84,7 +131,7 @@ def check_game_end(event_source: str = "play"):
             ST.game_over = True
             ST.winner = "Home"
             if event_source == "play":
-                ST.last_play_text = (ST.last_play_text.rstrip('.') + " Walk-off! Home wins.")
+                ST.last_play_text = ST.last_play_text.rstrip('.') + " Walk-off! Home wins."
             else:
                 ST.last_play_text = "Home wins."
             return True
@@ -98,6 +145,7 @@ def check_game_end(event_source: str = "play"):
             ST.last_play_text = "Home wins. (No bottom of the 9th needed.)"
             return True
     return False
+
 
 def switch_sides():
     # Leaving bottom 9th+ with unequal score ends the game
@@ -115,10 +163,11 @@ def switch_sides():
     if ST.top_half_inning:
         ST.inning += 1
         ST.last_play_text = "New inning."
-        ST.current_batter_label = ST.away_lineup[ST.away_batter_idx]
+        ST.current_batter = ST.away_lineup[ST.away_batter_idx]
     else:
         ST.last_play_text = "New half-inning."
-        ST.current_batter_label = ST.home_lineup[ST.home_batter_idx]
+        ST.current_batter = ST.home_lineup[ST.home_batter_idx]
+
 
 def simulate_at_bat():
     if ST.game_over:
@@ -127,25 +176,27 @@ def simulate_at_bat():
 
     # Determine batter
     if ST.top_half_inning:
-        batter_idx = ST.away_batter_idx; lineup = ST.away_lineup; is_away = True
+        batter_idx = ST.away_batter_idx
+        lineup = ST.away_lineup
     else:
-        batter_idx = ST.home_batter_idx; lineup = ST.home_lineup; is_away = False
-    batter_name = lineup[batter_idx]
+        batter_idx = ST.home_batter_idx
+        lineup = ST.home_lineup
 
-    result = weighted_outcome()
+    batter = lineup[batter_idx]
+    result = weighted_outcome(batter)
 
     if result == 'OUT':
-        record_ab(is_away, batter_name, result)
+        record_ab(batter, result)
         ST.outs += 1
-        ST.last_play_text = f"Out. ({batter_name})"
+        ST.last_play_text = f"Out. ({batter.name})"
 
-        # advance lineup
-        if is_away:
+        # Advance lineup
+        if ST.top_half_inning:
             ST.away_batter_idx = (ST.away_batter_idx + 1) % len(ST.away_lineup)
-            ST.current_batter_label = ST.away_lineup[ST.away_batter_idx]
+            ST.current_batter = ST.away_lineup[ST.away_batter_idx]
         else:
             ST.home_batter_idx = (ST.home_batter_idx + 1) % len(ST.home_lineup)
-            ST.current_batter_label = ST.home_lineup[ST.home_batter_idx]
+            ST.current_batter = ST.home_lineup[ST.home_batter_idx]
 
         if check_game_end("play"):
             return
@@ -154,31 +205,32 @@ def simulate_at_bat():
         return
 
     # Hit flow
-    bases_gained = {'1B':1, '2B':2, '3B':3, 'HR':4}[result]
-    record_ab(is_away, batter_name, result)
-    runs, scored_names, batter_scored = advance_bases(bases_gained, batter_name)
+    bases_gained = {'1B': 1, '2B': 2, '3B': 3, 'HR': 4}[result]
+    record_ab(batter, result)
+    runs, scored_players, batter_scored = advance_bases(bases_gained, batter)
     add_runs(runs)
 
-    # credit RUNS to scorers
-    for pname in scored_names:
-        record_run(is_away, pname)
+    # Credit runs to scorers
+    for player in scored_players:
+        record_run(player)
     if batter_scored:
-        record_run(is_away, batter_name)
-    # credit RBI to batter (all runs on play, incl. self on HR)
-    if runs > 0:
-        record_rbi(is_away, batter_name, runs)
+        record_run(batter)
 
-    msg = {1:"Single.", 2:"Double!", 3:"Triple!", 4:"Home Run!"}[bases_gained]
+    # Credit RBI to batter (all runs on play, incl. self on HR)
+    if runs > 0:
+        record_rbi(batter, runs)
+
+    msg = {1: "Single.", 2: "Double!", 3: "Triple!", 4: "Home Run!"}[bases_gained]
     if runs > 0:
         msg += f" {runs} run{'s' if runs != 1 else ''} scored."
-    ST.last_play_text = f"{msg} ({batter_name})"
+    ST.last_play_text = f"{msg} ({batter.name})"
 
-    # next batter
-    if is_away:
+    # Next batter
+    if ST.top_half_inning:
         ST.away_batter_idx = (ST.away_batter_idx + 1) % len(ST.away_lineup)
-        ST.current_batter_label = ST.away_lineup[ST.away_batter_idx]
+        ST.current_batter = ST.away_lineup[ST.away_batter_idx]
     else:
         ST.home_batter_idx = (ST.home_batter_idx + 1) % len(ST.home_lineup)
-        ST.current_batter_label = ST.home_lineup[ST.home_batter_idx]
+        ST.current_batter = ST.home_lineup[ST.home_batter_idx]
 
     check_game_end("play")
