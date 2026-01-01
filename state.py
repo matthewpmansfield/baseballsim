@@ -125,3 +125,33 @@ def reset_all_stats():
     """Reset all player stats for a new game."""
     for player in away_lineup + home_lineup:
         player.reset_stats()
+
+
+def reset_game():
+    """Reset entire game state for a new game."""
+    global inning, top_half_inning, outs, away_score, home_score
+    global game_over, winner, last_play_text
+    global away_batter_idx, home_batter_idx, current_batter
+    global runners, runner_on_base
+
+    # Reset score/game state
+    inning = 1
+    top_half_inning = True
+    outs = 0
+    away_score = 0
+    home_score = 0
+    game_over = False
+    winner = None
+    last_play_text = "Ready."
+
+    # Reset batter tracking
+    away_batter_idx = 0
+    home_batter_idx = 0
+    current_batter = away_lineup[away_batter_idx]
+
+    # Reset base runners
+    runners = [False, False, False]
+    runner_on_base = [None, None, None]
+
+    # Reset all player stats
+    reset_all_stats()

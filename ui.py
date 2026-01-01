@@ -242,14 +242,14 @@ def draw_winner_banner(surface):
 
 
 def draw_sim_button(surface):
-    bg = S.BUTTON_BG_HOVER if sim_btn_hover and not ST.game_over else S.BUTTON_BG
-    border_col = S.BUTTON_BORDER if not ST.game_over else (90, 90, 90)
-    text_col = S.BUTTON_TEXT_COL if not ST.game_over else (150, 150, 150)
+    bg = S.BUTTON_BG_HOVER if sim_btn_hover else S.BUTTON_BG
+    border_col = S.BUTTON_BORDER
+    text_col = S.BUTTON_TEXT_COL
 
     pygame.draw.rect(surface, bg, sim_btn_rect, border_radius=10)
     pygame.draw.rect(surface, border_col, sim_btn_rect, width=2, border_radius=10)
 
-    label_text = "Simulate At-Bat" if not ST.game_over else "Game Over"
+    label_text = "Simulate At-Bat" if not ST.game_over else "Restart"
     label = S.TITLE_FONT.render(label_text, True, text_col)
     lx = sim_btn_rect.x + (sim_btn_rect.w - label.get_width()) // 2
     ly = sim_btn_rect.y + (sim_btn_rect.h - label.get_height()) // 2

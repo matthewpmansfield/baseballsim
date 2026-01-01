@@ -25,8 +25,11 @@ def main():
             elif event.type == pygame.MOUSEMOTION:
                 ui.sim_btn_hover = ui.sim_btn_rect.collidepoint(event.pos)
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                if ui.sim_btn_rect.collidepoint(event.pos) and not ST.game_over:
-                    sim.simulate_at_bat()
+                if ui.sim_btn_rect.collidepoint(event.pos):
+                    if ST.game_over:
+                        ST.reset_game()
+                    else:
+                        sim.simulate_at_bat()
 
         # Draw everything
         field.draw_field(screen)
